@@ -11,5 +11,8 @@ export const DfgVertex = {
 	},
 	hasOrigin(vertex: Vertex | undefined, origin: string): boolean {
 		return DfgVertex.isFunctionCall(vertex) && vertex.origin.includes(origin);
+	},
+	hasAnyOrigin(vertex: Vertex | undefined, origins: readonly string[]): boolean {
+		return origins.some(o => DfgVertex.hasOrigin(vertex, o));
 	}
 };

@@ -24,6 +24,8 @@ export interface TsType {
 	flags:        number;
 	objectFlags?: number;
 	types?:       readonly TsType[];
+	/** the value of a literal type */
+	value?:       unknown;
 	getProperties(): readonly TsSymbol[];
 	getSymbol(): TsSymbol | undefined;
 	isUnion(): this is TsType & { types: readonly TsType[] };

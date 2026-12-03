@@ -19,8 +19,8 @@ configuration from your `tsdoc.json`:
 ## The `flowr` plugin
 
 flowR groups its functions in helper objects (`DfEdge`, `Resolve`, `NodeId`, and friends) so that there is one obvious
-entry point per topic. Two rules keep the code on those entry points, both on by default. A third,
-`flowr/file-naming`, checks file names (`dataflow-graph.ts`, `1-setup.ts`, `Vertex.ts`) and keeps `*.spec.ts` files
+entry point per topic. Two rules keep the code on those entry points, both on by default. `flowr/file-naming`
+checks file names (`dataflow-graph.ts`, `1-setup.ts`, `Vertex.ts`) and keeps `*.spec.ts` files
 below `test/`.
 
 | rule | driven by | finds |
@@ -28,6 +28,7 @@ below `test/`.
 | `flowr/use-instead` | the `@useInstead` tag | a reference to what a helper object replaced |
 | `flowr/replacement-pattern` | [`patterns.ts`](patterns.ts) | a shape of code with a helper equivalent |
 | `flowr/no-semantic-widening` | the types | a value of a `__brand`ed type (`NodeId`, `BrandedIdentifier`, ...) that silently becomes a plain `string` or `number`, also within `string[]`, `Set<string>`, or `Map<string, ...>`; use `String(x)` where the meaning really ends, as `as string` counts as an unnecessary assertion |
+| `flowr/no-node-id-parsing` | the types | text methods (`startsWith`, `split`, `slice`, ...) and regular expressions applied to a `NodeId`, directly or through `String(id)` and `` `${id}` `` |
 
 Both fix in place when every name the replacement needs is already in scope, and offer an editor suggestion otherwise,
 since a fixer cannot add the missing import. A type-only binding of the right name does not count.
@@ -84,7 +85,7 @@ The shipped set groups into families:
 | family | shape it finds | helper it points at |
 | :-- | :-- | :-- |
 | `edge-*` | `e.types === T`, `(e.types & T) !== 0`, and the bitmask spellings around them | `DfEdge` |
-| `vertex-is*`, `vertex-has-origin` | `v.tag === VertexType.X`, `DfgVertex.isFunctionCall(v) && v.origin.includes(o)` | `DfgVertex` |
+| `vertex-is*`, `vertex-has-origin`, `vertex-has-any-origin` | `v.tag === VertexType.X`, `DfgVertex.isFunctionCall(v) && v.origin.includes(o)`, `[A, B].some(o => DfgVertex.hasOrigin(v, o))` | `DfgVertex` |
 | `node-is*` | `n.type === RType.X`, negated and through `?.` | `RSymbol`, `RFunctionCall`, and the rest of the `R*` node objects |
 | `argument-is-*`, `call-is-*`, `list-is-implicit` | a guard written out, `RFunctionCall.is(n) && n.named`, `RFunctionCall.isNamed(c) && Identifier.getName(c.functionName.content) === 'f'` (also with a set's `has`, and negated) | the narrower guard of the same object, `RFunctionCall.isNamed(c, 'f')` |
 | `symbol-name-comparison*` | `symbol.content === 'name'`, which misses `pkg::name` because an identifier with a namespace is an array | `Identifier.getName` / `Identifier.matches` |
@@ -94,6 +95,7 @@ The shipped set groups into families:
 | `unpack-arg*`, `find-named-arg*`, `call-sole-argument`, `call-called-name*`, `callee-lexeme-comparison*` | argument and callee reads written out, `lexeme` compared against a name | `RArgument.valueOf`, `RArgument.findNamed`, `RFunctionCall.soleArgument`, `calledName`, `isNamed` |
 | `vertex-origin-includes`, `vertex-lacks-origin`, `vertex-has-origin-array`, `vertex-name-comparison*` | origin lists read by hand, a call compared by its spelling | `DfgVertex.hasOrigin`, `Dataflow.qualify` |
 | `edge-targets`, `edge-sources`, `edge-has-type-between`, `graph-vertices-of-type`, `environment-frames` | walks over edges, vertices and environment frames spelled out | `Dataflow.targetsOf`, `Dataflow.sourcesOf`, `Dataflow.hasEdge`, `verticesOfType`, `REnvironment.frames` |
+| `node-parent-walk` | a `for` loop climbing the AST with `RNode.directParent` in its update | `RNode.iterateParents` (or `RNode.findEnclosing`) |
 | `built-in-id-*`, `to-built-in-*` | the `built-in:` prefix handled by hand | `NodeId.isBuiltIn`, `NodeId.toBuiltIn` |
 | `remove-r-quotes`, `escape-regex`, `identifier-split`, `unique-array*`, `array-equal`, `sort-code-unit` | text, set and array chores with a helper | `RString.unquote`, `escapeRegex`, `Identifier.parse`, `uniqueArray`, `arrayEqual`, `compareByCodeUnit` |
 | `some-instead-of-filter-length`, `array-sum` | a full walk where a helper does it once | `some`, `arraySum` |
@@ -108,6 +110,23 @@ own body (`escapeRegex` spelling out the class it escapes), where the fix would 
 
 An own `patterns` array replaces the defaults rather than merging with them. To propose one, open an issue with the
 [replacement pattern template](.github/ISSUE_TEMPLATE/replacement-pattern.yaml).
+
+### `flowr/no-node-id-parsing`
+
+A node id is opaque: it may be a number, a `built-in:` name, or a scoped string, and what it looks like is not
+part of the contract. Reading structure out of its text is therefore reported, whether the receiver is the id itself,
+`String(id)`, or `` `${id}` ``, and whether it is a string method or a regular expression:
+
+```ts
+String(id).startsWith('built-in:');  // use NodeId.isBuiltIn(id)
+/-arg$/.test(String(id));            // ask the AST for the argument instead
+`${id}`.split('-');                  // look at the node's info or the dataflow graph
+```
+
+Ask the AST or the dataflow graph instead (`NodeId.isBuiltIn`, `Dataflow.sourcingCalls`, the node's `info`). The check
+is type-aware and keys on the `__brand` of `NodeId`, so a plain string is never reported, and neither is the file
+declaring `NodeId`. `@lintIgnore no-node-id-parsing` silences it where reading the text is the point. The rule is not part of the
+default configuration, enable it with `'flowr/no-node-id-parsing': 'error'`.
 
 ### Suppressing
 

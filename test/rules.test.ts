@@ -10,6 +10,7 @@ import useInstead from '../rules/use-instead.js';
 import replacementPattern from '../rules/replacement-pattern.js';
 import fileNaming from '../rules/file-naming.js';
 import noSemanticWidening from '../rules/no-semantic-widening.js';
+import noNodeIdParsing from '../rules/no-node-id-parsing.js';
 import { declarationFile, symbolOf, typeServices } from '../rules/util.js';
 
 /*
@@ -155,6 +156,40 @@ typed.run('no-semantic-widening', noSemanticWidening, {
 		{ code: `${brands}const s: string | boolean = aName;`, filename, errors: [{ messageId: 'widens' }] },
 		{ code: `${brands}declare const n: Name | boolean; const s: string | boolean = n;`, filename, errors: [{ messageId: 'widens' }] },
 		{ code: `${brands}declare const a: Amb; plainName(a);`, filename, errors: [{ messageId: 'widens' }] }
+	]
+});
+
+const idHeader = `${brands}declare const re: RegExp, text: string;\n`;
+typed.run('no-node-id-parsing', noNodeIdParsing, {
+	valid: [
+		{ code: `${idHeader}text.startsWith('built-in:');`, filename },
+		{ code: `${idHeader}re.test(text);`, filename },
+		{ code: `${idHeader}String(id) === 'x';`, filename },
+		{ code: `${idHeader}const s = String(id); s.length;`, filename },
+		{ code: `${idHeader}text.includes(String(id));`, filename },
+		{ code: `${idHeader}declare const names: Set<string>; names.has(String(id));`, filename },
+		{ code: `${idHeader}String(aName).startsWith('x'); \`\${aName}\`.split(':'); aName.slice(1);`, filename },
+		{ code: `${idHeader}/x/.test(String(aName));`, filename },
+		{ code: `${idHeader}id.toString();`, filename },
+		{ code: `${idHeader}(id as string).includes('-');`, filename },
+		{
+			name:     'the declaring file is exempt',
+			code:     `${idHeader}String(id).startsWith('built-in:');`,
+			filename: path.join(tsconfigRootDir, 'r-bridge/lang-4.x/ast/model/processing/node-id.ts')
+		},
+		{ code: `/**\n * @lintIgnore no-node-id-parsing\n */\nfunction f() { return String(id).startsWith('x'); }\n${idHeader}`, filename }
+	],
+	invalid: [
+		{ code: `${idHeader}String(id).startsWith('built-in:');`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}\`\${id}\`.split(':');`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}declare const nodeIds: NodeId[]; nodeIds.forEach(n => n.toString().length); nodeIds.map(n => \`\${n}\`.lastIndexOf('-'));`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}declare const n: NodeId; if(typeof n === 'string') { n.endsWith('x'); }`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}String(id).replace('a', 'b');`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}String(id).slice(0, 2);`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}String(id).match(/a/);`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}/-arg$/.test(String(id));`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}re.exec(\`\${id}\`);`, filename, errors: [{ messageId: 'parsing' }] },
+		{ code: `${idHeader}re.test(String(id));`, filename, errors: [{ messageId: 'parsing' }] }
 	]
 });
 
@@ -506,7 +541,7 @@ const header = [
 	'import { VertexType, DfgVertex, type Vertex } from "./dataflow/graph/vertex";',
 	'import type { Graph } from "./dataflow/graph/graph";',
 	'import type { Environment } from "./dataflow/environments/environment";',
-	'import type { Base } from "./r-bridge/lang-4.x/ast/model/model";',
+	'import { RNode, type Base } from "./r-bridge/lang-4.x/ast/model/model";',
 	'import { RFunctionCall, EmptyArgument, type PotentiallyEmptyRArgument } from "./r-bridge/lang-4.x/ast/model/nodes/r-function-call";',
 	'import { RArgument } from "./r-bridge/lang-4.x/ast/model/nodes/r-argument";',
 	'declare const nd: Base, nm: Base | undefined, rc: RFunctionCall, idMap: Map<number, Base>, other: Base;',
@@ -561,6 +596,15 @@ const adoption: readonly (readonly [id: string, code: string, replacement: strin
 	['vertex-lacks-origin',         '!DfgVertex.isFunctionCall(v) || !w.origin.includes("x")', undefined],
 	['vertex-has-origin-array',     'DfgVertex.isFunctionCall(v) && Array.isArray(v.origin) && v.origin.includes("x")', 'DfgVertex.hasOrigin(v, "x")'],
 	['vertex-has-origin-array',     'DfgVertex.isFunctionCall(v) && Array.isArray(w.origin) && v.origin.includes("x")', undefined],
+	['vertex-has-any-origin',       '["a", "b"].some(o => DfgVertex.hasOrigin(v, o))', 'DfgVertex.hasAnyOrigin(v, ["a", "b"])'],
+	['vertex-has-any-origin',       '["a", "b"].some(o => DfgVertex.hasOrigin(v, "a"))', undefined],
+	['vertex-has-any-origin',       'strs.some(o => DfgVertex.hasOrigin(v, o))',       undefined],
+	['vertex-has-any-origin',       '["a"].some(o => DfgVertex.isUse(v))',             undefined],
+	['vertex-has-any-origin',       '["a"].some(o => other.hasOrigin(v, o))',          undefined],
+	['node-parent-walk',            '(() => { for(let n = nd, p = n && RNode.directParent(n, idMap); n !== undefined && p !== undefined; n = p, p = RNode.directParent(p, idMap)) { n.lexeme; } })()',
+		'for(const p of RNode.iterateParents(nd, idMap)) { n.lexeme; }'],
+	['node-parent-walk',            '(() => { for(let n = nd, p = n && other.directParent(n, idMap); n !== undefined; n = p, p = other.directParent(p, idMap)) { n.lexeme; } })()', undefined],
+	['node-parent-walk',            '(() => { for(let n = nd; n !== undefined; n = RNode.directParent(n, idMap)) { n.lexeme; } })()', undefined],
 	['vertex-origin-includes',      'v.origin.includes("x")',                          'DfgVertex.hasOrigin(v, "x")'],
 	['vertex-origin-includes',      '!v.origin.includes("x")',                         'DfgVertex.hasOrigin(v, "x")'],
 	['vertex-origin-includes',      'strs.includes("x")',                              undefined],

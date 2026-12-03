@@ -504,6 +504,16 @@ const patterns: readonly ReplacementPattern[] = [
 		message:    'Ask `DfgVertex.hasOrigin` instead of reading the origin list by hand.'
 	},
 	{
+		id:       'vertex-has-any-origin',
+		selector: `CallExpression${prop('callee', 'some')}[arguments.length=1][callee.object.type="ArrayExpression"]`
+			+ `[arguments.0.type="ArrowFunctionExpression"][arguments.0.params.length=1]${helperCall('arguments.0.body', 'DfgVertex', 'hasOrigin', 2)}`,
+		capture:    { vertex: 'arguments.0.body.arguments.0', origins: 'callee.object' },
+		replace:    'DfgVertex.hasAnyOrigin({{vertex}}, {{origins}})',
+		declaredIn: { 'arguments.0.body.callee.property': Files.vertex },
+		sameText:   [['arguments.0.params.0', 'arguments.0.body.arguments.1']],
+		message:    '`DfgVertex.hasAnyOrigin` asks for any of several origins at once.'
+	},
+	{
 		id:       'graph-vertices-of-type',
 		selector: `CallExpression${prop('callee', 'filter')}[arguments.length=1]${call('callee.object', 'vertices')}[callee.object.arguments.length=1]`
 			+ '[arguments.0.type="ArrowFunctionExpression"][arguments.0.params.length=1][arguments.0.params.0.type="ArrayPattern"][arguments.0.params.0.elements.length=2]'
@@ -541,6 +551,16 @@ const patterns: readonly ReplacementPattern[] = [
 		/* the walk may stop early or reassign the variable */
 		fix:        false,
 		message:    '`REnvironment.frames` yields these frames, innermost first and without the built-in one.'
+	},
+	{
+		id:       'node-parent-walk',
+		selector: `ForStatement[update.type="SequenceExpression"][update.expressions.1.type="AssignmentExpression"]${helperCall('update.expressions.1.right', 'RNode', 'directParent', 2)}`,
+		capture:    { parent: 'update.expressions.1.left', start: 'init.declarations.0.init', map: 'update.expressions.1.right.arguments.1', body: 'body' },
+		replace:    'for(const {{parent}} of RNode.iterateParents({{start}}, {{map}})) {{body}}',
+		declaredIn: { 'update.expressions.1.right.callee.property': Files.model },
+		/* the walk may stop early, reassign the variables, or need the child it came from */
+		fix:        false,
+		message:    '`RNode.iterateParents` yields the ancestors, and the child on the way is the previous parent. `RNode.findEnclosing` does it if only the first ancestor of a kind is wanted.'
 	},
 	builtInPrefix('built-in-id-string', true),
 	builtInPrefix('built-in-id-prefix', false),
