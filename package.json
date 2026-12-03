@@ -1,6 +1,6 @@
 {
   "name": "@eagleoutice/eslint-config-flowr",
-  "version": "2.1.14",
+  "version": "2.1.15",
   "description": "Linting rules for flowr and friends",
   "license": "ISC",
   "repository": {
