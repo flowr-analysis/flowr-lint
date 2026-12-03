@@ -23,9 +23,13 @@ function membersOf(type: TsType): readonly TsType[] {
 	return (type.isUnion() ? type.types : [type]).filter(t => (t.flags & (UndefinedFlag | NullFlag)) === 0);
 }
 
-/** Whether a member of the type carries the brand of `NodeId`, `{ __brand?: 'node-id' }`. */
+/**
+ * Whether every member of the type carries the brand of `NodeId`, `{ __brand?: 'node-id' }`. A value that may be other
+ * text as well (`string | NodeId`, the text a printer escapes) is no id taken apart.
+ */
 function isNodeId(type: TsType, node: unknown, checker: TsTypeChecker): boolean {
-	return membersOf(type).some(member => {
+	const members = membersOf(type);
+	return members.length > 0 && members.every(member => {
 		const brand = checker.getPropertyOfType(member, BrandProperty);
 		return brand !== undefined && membersOf(checker.getTypeOfSymbolAtLocation(brand, node)).some(t => t.value === NodeIdBrand);
 	});

@@ -172,6 +172,7 @@ typed.run('no-node-id-parsing', noNodeIdParsing, {
 		{ code: `${idHeader}/x/.test(String(aName));`, filename },
 		{ code: `${idHeader}id.toString();`, filename },
 		{ code: `${idHeader}(id as string).includes('-');`, filename },
+		{ code: `${idHeader}declare const text: string | number | NodeId; String(text).replace('a', 'b');`, filename },
 		{
 			name:     'the declaring file is exempt',
 			code:     `${idHeader}String(id).startsWith('built-in:');`,
